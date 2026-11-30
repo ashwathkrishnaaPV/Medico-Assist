@@ -10,6 +10,7 @@ server/.env.*.local
 
 # Local database persistence & logs
 server/data/*.json
+server/data/backups/*.json
 !server/data/.gitkeep
 *.log
 logs/
