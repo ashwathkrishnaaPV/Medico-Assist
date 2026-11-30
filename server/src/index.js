@@ -22,6 +22,7 @@ function isOriginAllowed(origin, allowedOrigins) {
 
 function createApp() {
   const app = express();
+  app.disable('x-powered-by');
   const allowedOrigins = Array.isArray(env?.allowedOrigins) ? env.allowedOrigins : [];
 
   if (env?.isProduction || process.env.VERCEL || process.env.RENDER) {
@@ -46,12 +47,29 @@ function createApp() {
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com'],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: ["'self'", ...allowedOrigins]
+          connectSrc: ["'self'", ...allowedOrigins],
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"]
         }
       },
+      hsts: {
+        maxAge: 63072000,
+        includeSubDomains: true,
+        preload: true
+      },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       crossOriginEmbedderPolicy: false
     })
   );
+
+  app.use((_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
 
   // Strict CORS origin validation — never reflect unknown origins
   app.use(
