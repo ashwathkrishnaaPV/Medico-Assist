@@ -112,7 +112,7 @@ export const MedicalDashboard: React.FC<MedicalDashboardProps> = ({ onNavigate }
       <div className="card-clinical p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-sky-600" /> Today's Consultation Schedule
+            <Clock className="w-4 h-4 text-sky-600" /> Recent Patient Consultations
           </h3>
 
           <button
@@ -127,8 +127,8 @@ export const MedicalDashboard: React.FC<MedicalDashboardProps> = ({ onNavigate }
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 font-semibold uppercase text-[10px]">
               <tr>
-                <th className="p-3">Time</th>
-                <th className="p-3">Student ID & Name</th>
+                <th className="p-3">Date &amp; Time</th>
+                <th className="p-3">Student ID &amp; Name</th>
                 <th className="p-3">Visit Type</th>
                 <th className="p-3">Chief Complaint</th>
                 <th className="p-3">Doctor</th>
@@ -147,8 +147,17 @@ export const MedicalDashboard: React.FC<MedicalDashboardProps> = ({ onNavigate }
               ) : (
                 visits.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                    <td className="p-3 font-mono text-xs">
-                      {v.visitDate ? new Date(v.visitDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                    <td className="p-3 font-mono text-xs whitespace-nowrap">
+                      {v.visitDate ? (
+                        <div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                            {new Date(v.visitDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {new Date(v.visitDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        </div>
+                      ) : '—'}
                     </td>
                     <td className="p-3">
                       <div className="font-bold text-slate-800 dark:text-slate-100">{v.studentId} · {v.studentName}</div>
