@@ -177,7 +177,7 @@ export function App() {
       return;
     }
 
-    if (currentUser.role === 'RESEARCHER' && (tab.startsWith('student-') || tab.startsWith('medical-') || tab === 'admin-students')) {
+    if (currentUser.role === 'RESEARCHER' && !tab.startsWith('research-')) {
       alert(`Privacy Rule Denied: Researchers are restricted to de-identified population analytics.`);
       setCurrentTab('research-dashboard');
       updateBrowserUrl('research-dashboard', true);
@@ -249,6 +249,9 @@ export function App() {
         return <ResearcherDashboard />;
 
       default:
+        if (currentUser.role === 'MEDICAL_STAFF') return <MedicalDashboard onNavigate={handleNavigate} />;
+        if (currentUser.role === 'ADMIN') return <AdminDashboard onNavigate={handleNavigate} />;
+        if (currentUser.role === 'RESEARCHER') return <ResearcherDashboard />;
         return <StudentDashboard onNavigate={handleNavigate} />;
     }
   };

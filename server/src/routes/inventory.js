@@ -337,7 +337,8 @@ router.post(
       const { action, amount } = req.body;
 
       const allItems = await MedicineInventory.find({});
-      let updatedCount = 0;
+      const now = new Date().toISOString();
+      const updates = [];
 
       for (const item of allItems) {
         let shouldUpdate = false;
@@ -350,21 +351,41 @@ router.post(
           finalQty += amount;
           shouldUpdate = true;
         } else if (action === 'restock_low' && finalQty < (item.minThreshold || 20)) {
-          finalQty += amount;
+          finalQty = Math.max(finalQty, amount);
           shouldUpdate = true;
         }
 
         if (shouldUpdate) {
           const status = computeStockStatus(finalQty, item.minThreshold);
-          await updateByIdentifier(MedicineInventory, item._id || item.id, {
-            quantity: finalQty,
-            status,
-            lastRestocked: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+          updates.push({
+            id: item._id || item.id,
+            fields: {
+              quantity: finalQty,
+              status,
+              lastRestocked: now,
+              updatedAt: now
+            }
           });
-          updatedCount++;
         }
       }
+
+      if (updates.length > 0) {
+        if (typeof MedicineInventory.bulkWrite === 'function') {
+          await MedicineInventory.bulkWrite(
+            updates.map((u) => ({
+              updateOne: {
+                filter: { _id: u.id },
+                update: { $set: u.fields }
+              }
+            }))
+          );
+        } else {
+          await Promise.all(
+            updates.map((u) => updateByIdentifier(MedicineInventory, u.id, u.fields))
+          );
+        }
+      }
+      const updatedCount = updates.length;
 
       await logAuditEvent(req, {
         action: 'BULK_RESTOCK_INVENTORY',

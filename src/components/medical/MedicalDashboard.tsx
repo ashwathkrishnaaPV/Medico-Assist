@@ -90,7 +90,7 @@ export const MedicalDashboard: React.FC<MedicalDashboardProps> = ({ onNavigate }
 
         <div className="card-clinical p-4 space-y-1">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Completed Today</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider">Completed Visits</span>
             <CheckCircle2 className="w-4 h-4 text-blue-500" />
           </div>
           <div className="text-2xl font-extrabold text-blue-600">{completedCount}</div>
