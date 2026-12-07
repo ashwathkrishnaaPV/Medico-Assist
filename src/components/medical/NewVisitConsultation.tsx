@@ -202,12 +202,13 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
       // 1. Issue Prescription V1 if medications prescribed (deducts stock in real time on server)
       let rxId: string | undefined;
       let rx: Prescription | undefined;
-      if (prescriptionItems && prescriptionItems.length > 0) {
+      const validRxItems = (prescriptionItems || []).filter(it => it.medicineName && it.medicineName.trim().length > 0);
+      if (validRxItems.length > 0) {
         rx = await healthStore.createPrescription({
           studentId: profile.studentId,
           doctorName: doctorName,
           diagnosis: diagnosis,
-          items: prescriptionItems,
+          items: validRxItems,
           followUpDate: followUpRequired ? followUpDate : undefined,
           notes: clinicalNotes
         });

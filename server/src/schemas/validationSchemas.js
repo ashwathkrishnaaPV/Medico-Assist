@@ -152,6 +152,7 @@ const saveNutritionSchema = z.object({
   goal: nonEmptyTrimmed(2, 400),
   aiSuggested: z.boolean().optional(),
   doctorApproved: z.boolean().optional(),
+  approvedBy: z.string().trim().max(120).optional(),
   reviewDate: z.string().trim().max(40).optional(),
   targetCalories: z.coerce.number().min(500).max(6000).optional(),
   proteinG: z.coerce.number().min(0).max(500).optional(),

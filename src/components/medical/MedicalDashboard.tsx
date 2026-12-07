@@ -154,7 +154,7 @@ export const MedicalDashboard: React.FC<MedicalDashboardProps> = ({ onNavigate }
                             {new Date(v.visitDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            {new Date(v.visitDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {v.time || new Date(v.visitDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
                         </div>
                       ) : '—'}
