@@ -79,6 +79,7 @@ const studentProfileSelfUpdateSchema = z.object({
 }).strict();
 
 const clinicianProfileUpdateSchema = studentProfileSelfUpdateSchema.extend({
+  id: z.string().trim().max(120).optional(),
   studentId: nonEmptyTrimmed(2, 40),
   name: nonEmptyTrimmed(2, 120).optional(),
   email: z.string().trim().email().toLowerCase().optional(),
@@ -87,7 +88,9 @@ const clinicianProfileUpdateSchema = studentProfileSelfUpdateSchema.extend({
   medicalCentreContact: z.string().trim().max(30).optional(),
   criticalAllergies: z.array(z.string().trim().max(100)).max(30).optional(),
   criticalConditions: z.array(z.string().trim().max(120)).max(30).optional(),
-  criticalMedications: z.array(z.string().trim().max(120)).max(30).optional()
+  criticalMedications: z.array(z.string().trim().max(120)).max(30).optional(),
+  bmi: z.coerce.number().min(0).max(100).optional(),
+  lastUpdated: z.string().trim().max(40).optional()
 }).strict();
 
 const vitalsSchema = z.object({

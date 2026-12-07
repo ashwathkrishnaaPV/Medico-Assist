@@ -236,7 +236,9 @@ class HealthStore {
     this.notify();
 
     try {
-      const res = await api.post('/profiles', profileData);
+      const { _id, __v, createdAt, updatedAt, userId, ...cleanPayload } = profileData as any;
+      void _id; void __v; void createdAt; void updatedAt; void userId;
+      const res = await api.post('/profiles', cleanPayload);
       const created = unwrapData<any>(res);
       if (created) {
         this.profiles[profileData.studentId] = {
