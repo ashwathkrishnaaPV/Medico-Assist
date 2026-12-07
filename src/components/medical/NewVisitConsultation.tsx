@@ -178,14 +178,6 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
       setSaveError('Please select a patient from the dropdown first before saving consultation.');
       return;
     }
-    if (chiefComplaint.trim().length < 2) {
-      setSaveError('Please enter a Chief Complaint (at least 2 characters) before saving.');
-      return;
-    }
-    if (diagnosis.trim().length < 2) {
-      setSaveError('Please enter a Diagnosis (at least 2 characters) before saving.');
-      return;
-    }
 
     setIsSaving(true);
     setSaveError(null);

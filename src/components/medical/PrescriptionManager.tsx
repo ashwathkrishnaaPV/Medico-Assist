@@ -33,11 +33,7 @@ export const PrescriptionManager: React.FC = () => {
       setAllProfiles(profiles);
 
       const activeGlobalId = healthStore.getActiveDoctorPatientId();
-      let targetId = activeGlobalId || studentId;
-
-      if (profiles.length > 0 && !targetId) {
-        targetId = profiles[0].studentId;
-      }
+      const targetId = activeGlobalId || studentId;
 
       if (targetId && targetId !== studentId) {
         setStudentId(targetId);
@@ -144,18 +140,27 @@ export const PrescriptionManager: React.FC = () => {
               {allProfiles.length === 0 ? (
                 <option value="">No students in database</option>
               ) : (
-                allProfiles.map(p => (
-                  <option key={p.studentId} value={p.studentId}>
-                    {p.studentId} — {p.name}
-                  </option>
-                ))
+                <>
+                  <option value="">-- Select Patient --</option>
+                  {allProfiles.map(p => (
+                    <option key={p.studentId} value={p.studentId}>
+                      {p.studentId} — {p.name}
+                    </option>
+                  ))}
+                </>
               )}
             </select>
           </div>
         </div>
       </div>
 
-      {!currentRx ? (
+      {!studentId ? (
+        <div className="p-12 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-2">
+          <Pill className="w-12 h-12 mx-auto text-purple-400" />
+          <h3 className="font-bold text-slate-700 dark:text-slate-200 text-base">Select a Patient</h3>
+          <p className="text-xs">Choose a student from the <strong>Patient</strong> dropdown above to view or manage their prescriptions.</p>
+        </div>
+      ) : !currentRx ? (
         <div className="p-12 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-2">
           <Pill className="w-12 h-12 mx-auto text-purple-400" />
           <h3 className="font-bold text-slate-700 dark:text-slate-200 text-base">No Prescriptions Found</h3>
