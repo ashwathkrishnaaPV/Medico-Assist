@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Search, User, Stethoscope, Pill, Plus } from 'lucide-react';
+import { Search, User, Stethoscope, Pill, Plus, Activity } from 'lucide-react';
 import { healthStore } from '../../services/healthStore';
+import { authService } from '../../services/authService';
 import { StudentProfileData, MedicalVisit, Prescription } from '../../types';
 import { VitalsChart } from '../common/VitalsChart';
 import { DEPARTMENTS } from '../../constants/departments';
@@ -18,6 +19,16 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
   // Clinical Dossier States
   const [visits, setVisits] = useState<MedicalVisit[]>([]);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+
+  // Quick Vitals Checkup Modal State
+  const [isQuickVitalsOpen, setIsQuickVitalsOpen] = useState(false);
+  const [quickHrBpm, setQuickHrBpm] = useState<number>(72);
+  const [quickSpo2, setQuickSpo2] = useState<number>(99);
+  const [quickBpSys, setQuickBpSys] = useState<number>(120);
+  const [quickBpDia, setQuickBpDia] = useState<number>(80);
+  const [quickTempF, setQuickTempF] = useState<number>(98.6);
+  const [quickNotes, setQuickNotes] = useState('');
+  const [isSavingVitals, setIsSavingVitals] = useState(false);
 
   // Add Student Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -105,6 +116,54 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
       setNewStudentId('');
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : 'Failed to register student record.');
+    }
+  };
+
+  const handleQuickVitals = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProfile) return;
+
+    setIsSavingVitals(true);
+    const doctorName = authService.getCurrentUser()?.name || 'Campus Physician';
+    const heightCm = selectedProfile.heightCm || 0;
+    const weightKg = selectedProfile.weightKg || 0;
+    const bmi = selectedProfile.bmi || (heightCm > 0 && weightKg > 0
+      ? parseFloat((weightKg / Math.pow(heightCm / 100, 2)).toFixed(1))
+      : 0);
+
+    try {
+      await healthStore.addMedicalVisit({
+        studentId: selectedProfile.studentId,
+        studentName: selectedProfile.name,
+        visitType: 'Consultation',
+        visitDate: new Date().toISOString().split('T')[0],
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        doctorName,
+        chiefComplaint: 'Quick Vitals Checkup',
+        diagnosis: 'Routine Vitals Check',
+        clinicalNotes: quickNotes.trim() || 'Quick vitals checkup recorded in directory.',
+        vitals: {
+          temperatureF: quickTempF,
+          bloodPressureSys: quickBpSys,
+          bloodPressureDia: quickBpDia,
+          heartRateBpm: quickHrBpm,
+          spo2Percent: quickSpo2,
+          heightCm,
+          weightKg,
+          bmi,
+          recordedAt: new Date().toLocaleString(),
+          recordedBy: doctorName,
+        },
+        monitoringPlanActive: false,
+        status: 'Completed',
+      });
+
+      setIsQuickVitalsOpen(false);
+      setQuickNotes('');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to save vitals checkup.');
+    } finally {
+      setIsSavingVitals(false);
     }
   };
 
@@ -214,25 +273,41 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
               
               {/* Profile Card Header */}
               <div className="card-clinical p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
                   <div>
                     <h2 className="text-xl font-bold text-slate-900 dark:text-white">{selectedProfile.name}</h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{selectedProfile.studentId} · {selectedProfile.department} · {selectedProfile.year}</p>
                   </div>
-                  <button
-                    onClick={() => {
-                      if (selectedProfile) {
-                        healthStore.setActiveDoctorPatientId(selectedProfile.studentId);
-                      }
-                      onNavigate('medical-new-visit');
-                    }}
-                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-md shadow-sky-600/20 transition-all cursor-pointer"
-                  >
-                    + New Clinical Visit
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        const latest = visits[0]?.vitals;
+                        setQuickHrBpm(latest?.heartRateBpm || 72);
+                        setQuickSpo2(latest?.spo2Percent || 99);
+                        setQuickBpSys(latest?.bloodPressureSys || 120);
+                        setQuickBpDia(latest?.bloodPressureDia || 80);
+                        setQuickTempF(latest?.temperatureF || 98.6);
+                        setIsQuickVitalsOpen(true);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Activity className="w-3.5 h-3.5" /> Quick Vitals
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (selectedProfile) {
+                          healthStore.setActiveDoctorPatientId(selectedProfile.studentId);
+                        }
+                        onNavigate('medical-new-visit');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-md shadow-sky-600/20 transition-all cursor-pointer"
+                    >
+                      + New Clinical Visit
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400 text-[10px] uppercase font-bold block">Height & Weight</span>
                     <span className="font-extrabold text-slate-800 dark:text-slate-200">
@@ -248,6 +323,18 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400 text-[10px] uppercase font-bold block">Blood Group</span>
                     <span className="font-extrabold text-rose-600 dark:text-rose-400">{selectedProfile.bloodGroup || '—'}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Latest Pulse</span>
+                    <span className="font-extrabold text-rose-600 dark:text-rose-400">
+                      {visits[0]?.vitals?.heartRateBpm ? `${visits[0].vitals.heartRateBpm} bpm` : '—'}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Latest SpO2</span>
+                    <span className="font-extrabold text-sky-600 dark:text-sky-400">
+                      {visits[0]?.vitals?.spo2Percent ? `${visits[0].vitals.spo2Percent}%` : '—'}
+                    </span>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400 text-[10px] uppercase font-bold block">Emergency Phone</span>
@@ -334,6 +421,119 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
             </div>
           )}
 
+        </div>
+      )}
+
+      {/* Quick Vitals Checkup Modal */}
+      {isQuickVitalsOpen && selectedProfile && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full space-y-4 text-xs shadow-2xl">
+            <div>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <Activity className="w-4 h-4 text-emerald-500" /> Quick Vitals Checkup
+              </h3>
+              <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                {selectedProfile.name} ({selectedProfile.studentId})
+              </p>
+            </div>
+
+            <form onSubmit={handleQuickVitals} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Pulse (bpm) *</label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={220}
+                    required
+                    value={quickHrBpm || ''}
+                    onChange={e => setQuickHrBpm(Math.max(0, Number(e.target.value)))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Oxygen / SpO2 (%) *</label>
+                  <input
+                    type="number"
+                    min={50}
+                    max={100}
+                    required
+                    value={quickSpo2 || ''}
+                    onChange={e => setQuickSpo2(Math.max(0, Number(e.target.value)))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">BP Sys</label>
+                  <input
+                    type="number"
+                    min={60}
+                    max={250}
+                    value={quickBpSys || ''}
+                    onChange={e => setQuickBpSys(Math.max(0, Number(e.target.value)))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">BP Dia</label>
+                  <input
+                    type="number"
+                    min={40}
+                    max={150}
+                    value={quickBpDia || ''}
+                    onChange={e => setQuickBpDia(Math.max(0, Number(e.target.value)))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Temp (°F)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={90}
+                    max={110}
+                    value={quickTempF || ''}
+                    onChange={e => setQuickTempF(Math.max(0, Number(e.target.value)))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Checkup Note (optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Routine checkup, felt dizzy after sports"
+                  value={quickNotes}
+                  onChange={e => setQuickNotes(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickVitalsOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingVitals}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold transition-all shadow-sm"
+                >
+                  {isSavingVitals ? 'Saving...' : 'Save Vitals'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
