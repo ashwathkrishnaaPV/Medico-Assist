@@ -175,7 +175,15 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
   const handleSaveConsultation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) {
-      alert('Please select a patient from the dropdown first before saving consultation.');
+      setSaveError('Please select a patient from the dropdown first before saving consultation.');
+      return;
+    }
+    if (chiefComplaint.trim().length < 2) {
+      setSaveError('Please enter a Chief Complaint (at least 2 characters) before saving.');
+      return;
+    }
+    if (diagnosis.trim().length < 2) {
+      setSaveError('Please enter a Diagnosis (at least 2 characters) before saving.');
       return;
     }
 
@@ -342,6 +350,9 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
               onChange={e => {
                 const val = e.target.value;
                 setStudentId(val);
+                setSaveError(null);
+                setSavedSuccess(false);
+                setIssuedPrescription(null);
                 healthStore.setActiveDoctorPatientId(val);
                 if (val) {
                   const assess = healthStore.getActiveClinicalAssessment(val);

@@ -13,7 +13,7 @@ export const PrescriptionManager: React.FC = () => {
   const doctorName = currentDoctor.name || 'Campus Physician';
 
   const [allProfiles, setAllProfiles] = useState<StudentProfileData[]>([]);
-  const [studentId, setStudentId] = useState<string>('');
+  const [studentId, setStudentId] = useState<string>(() => healthStore.getActiveDoctorPatientId() || '');
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [selectedRx, setSelectedRx] = useState<Prescription | null>(null);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState<boolean>(false);
@@ -32,22 +32,43 @@ export const PrescriptionManager: React.FC = () => {
       const profiles = healthStore.getAllStudentProfiles();
       setAllProfiles(profiles);
 
-      let targetId = studentId;
+      const activeGlobalId = healthStore.getActiveDoctorPatientId();
+      let targetId = activeGlobalId || studentId;
+
       if (profiles.length > 0 && !targetId) {
         targetId = profiles[0].studentId;
+      }
+
+      if (targetId && targetId !== studentId) {
         setStudentId(targetId);
+        setSelectedRx(null);
+        setIsEditing(false);
+        setUpdateError(null);
+        setChangeReason('');
+        setShowDiff(false);
       }
 
       if (targetId) {
         const list = healthStore.getPrescriptionsForStudent(targetId);
         setPrescriptions(list);
-        if (list.length > 0 && !selectedRx) {
-          setSelectedRx(list[0]);
-          setEditedItems(list[0].currentVersion.items);
-          setEditedFollowUpDate(list[0].followUpDate || list[0].currentVersion.followUpDate || '');
+        if (list.length > 0) {
+          const matchedRx = selectedRx ? list.find(rx => rx.id === selectedRx.id) : null;
+          const activeRx = matchedRx || list[0];
+          if (!matchedRx || matchedRx !== selectedRx) {
+            setSelectedRx(activeRx);
+            setEditedItems(activeRx.currentVersion.items);
+            setEditedFollowUpDate(activeRx.followUpDate || activeRx.currentVersion.followUpDate || '');
+          }
+        } else {
+          setSelectedRx(null);
+          setEditedItems([]);
+          setEditedFollowUpDate('');
         }
       } else {
         setPrescriptions([]);
+        setSelectedRx(null);
+        setEditedItems([]);
+        setEditedFollowUpDate('');
       }
     };
 
@@ -108,7 +129,16 @@ export const PrescriptionManager: React.FC = () => {
             <label className="text-xs font-bold text-slate-400">Patient:</label>
             <select
               value={studentId}
-              onChange={e => { setStudentId(e.target.value); setSelectedRx(null); }}
+              onChange={e => {
+                const nextId = e.target.value;
+                setStudentId(nextId);
+                healthStore.setActiveDoctorPatientId(nextId);
+                setSelectedRx(null);
+                setIsEditing(false);
+                setUpdateError(null);
+                setChangeReason('');
+                setShowDiff(false);
+              }}
               className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
             >
               {allProfiles.length === 0 ? (
