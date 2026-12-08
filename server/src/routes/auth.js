@@ -88,10 +88,12 @@ router.post('/register', authLimiter, validate({ body: registerSchema }), async 
       });
     }
 
-    const existingId =
-      (await User.findOne({ studentId: assignedStudentId })) ||
-      (StudentProfile && (await StudentProfile.findOne({ studentId: assignedStudentId })));
-    if (existingId) {
+    const existingUserById = await User.findOne({ studentId: assignedStudentId });
+    const existingWalkInProfile = StudentProfile
+      ? await StudentProfile.findOne({ studentId: assignedStudentId })
+      : null;
+
+    if (existingUserById || (existingWalkInProfile && existingWalkInProfile.userId)) {
       return res.status(409).json({
         success: false,
         error: { code: 'DUPLICATE_STUDENT_ID', message: `Student ID "${assignedStudentId}" is already registered.` }
@@ -112,37 +114,51 @@ router.post('/register', authLimiter, validate({ body: registerSchema }), async 
     });
 
     if (StudentProfile) {
-      await StudentProfile.findOneAndUpdate(
-        { studentId: assignedStudentId },
-        {
-          studentId: assignedStudentId,
-          userId: String(user._id || user.id),
-          name: name.trim(),
-          email: normalizedEmail,
-          age: age || 19,
-          dob: '',
-          gender,
-          department: department.trim(),
-          year,
-          ugOrPg: 'UG',
-          accommodation: '',
-          hostelBlock: '',
-          hostelRoom: '',
-          phone: phone ? String(phone).trim() : '',
-          bloodGroup: '',
-          emergencyContact: { name: '', relation: 'Father', phone: '' },
-          medicalCentreContact: '+91-44-2257-0000',
-          criticalAllergies: [],
-          criticalConditions: [],
-          criticalMedications: [],
-          heightCm: 0,
-          weightKg: 0,
-          bmi: 0,
-          lastUpdated: new Date().toISOString().split('T')[0],
-          profileComplete: false
-        },
-        { upsert: true, new: true }
-      );
+      if (existingWalkInProfile) {
+        // Link existing walk-in clinical profile without overwriting clinical history/bloodGroup
+        await StudentProfile.findOneAndUpdate(
+          { studentId: assignedStudentId },
+          {
+            userId: String(user._id || user.id),
+            email: normalizedEmail,
+            name: existingWalkInProfile.name || name.trim(),
+            lastUpdated: new Date().toISOString().split('T')[0]
+          },
+          { new: true }
+        );
+      } else {
+        await StudentProfile.findOneAndUpdate(
+          { studentId: assignedStudentId },
+          {
+            studentId: assignedStudentId,
+            userId: String(user._id || user.id),
+            name: name.trim(),
+            email: normalizedEmail,
+            age: age || 19,
+            dob: '',
+            gender,
+            department: department.trim(),
+            year,
+            ugOrPg: 'UG',
+            accommodation: '',
+            hostelBlock: '',
+            hostelRoom: '',
+            phone: phone ? String(phone).trim() : '',
+            bloodGroup: '',
+            emergencyContact: { name: '', relation: 'Father', phone: '' },
+            medicalCentreContact: '+91-44-2257-0000',
+            criticalAllergies: [],
+            criticalConditions: [],
+            criticalMedications: [],
+            heightCm: 0,
+            weightKg: 0,
+            bmi: 0,
+            lastUpdated: new Date().toISOString().split('T')[0],
+            profileComplete: false
+          },
+          { upsert: true, new: true }
+        );
+      }
     }
 
     const token = signAuthToken(user);

@@ -281,28 +281,65 @@ class HealthStore {
     this.notify();
 
     try {
-      const res = await api.put(`/profiles/${studentId}/vitals`, { heightCm, weightKg });
+      const { _id, __v, createdAt, updatedAt, userId, ...cleanUpdated } = updated as any;
+      void _id; void __v; void createdAt; void updatedAt; void userId;
+      const res = await api.post('/profiles', cleanUpdated);
       const data = unwrapData<any>(res);
       if (data) {
-        this.profiles[studentId] = { ...updated, ...data };
+        this.profiles[studentId] = { ...updated, ...data, id: data._id || data.id || updated.id };
         this.notify();
       }
       return this.profiles[studentId];
-    } catch {
-      // Fallback try POST /profiles
-      try {
-        const res = await api.post('/profiles', updated);
-        const data = unwrapData<any>(res);
-        if (data) {
-          this.profiles[studentId] = { ...updated, ...data };
-          this.notify();
-        }
-        return this.profiles[studentId];
-      } catch (err) {
-        this.profiles[studentId] = previous;
+    } catch (err) {
+      this.profiles[studentId] = previous;
+      this.notify();
+      throw new Error(extractApiError(err, 'Failed to update student vitals on server.'));
+    }
+  }
+
+  async createStudentAccountAndProfile(payload: {
+    name: string;
+    email?: string;
+    password?: string;
+    studentId?: string;
+    department?: string;
+    gender?: 'Male' | 'Female' | 'Other';
+    bloodGroup?: string;
+    phone?: string;
+  }): Promise<{ profile: StudentProfileData; tempPassword?: string; loginEmail?: string }> {
+    try {
+      const cleanPayload = {
+        ...payload,
+        email: payload.email?.trim() ? payload.email.trim() : undefined,
+        password: payload.password?.trim() ? payload.password.trim() : undefined,
+        studentId: payload.studentId?.trim() ? payload.studentId.trim() : undefined
+      };
+      const res = await api.post('/profiles/create-student', cleanPayload);
+      const data = unwrapData<{ user?: any; profile?: any; tempPassword?: string; loginEmail?: string }>(res);
+      const createdProf = data?.profile || data;
+      const sid = createdProf?.studentId || payload.studentId || '';
+      const mapped: StudentProfileData = {
+        ...createdProf,
+        id: createdProf?._id || createdProf?.id || `prof_${sid}`,
+        studentId: sid,
+        name: createdProf?.name || payload.name,
+        email: createdProf?.email || payload.email || '',
+        department: createdProf?.department || payload.department || 'General',
+        gender: createdProf?.gender || payload.gender || 'Male',
+        bloodGroup: createdProf?.bloodGroup || payload.bloodGroup || '',
+        phone: createdProf?.phone || payload.phone || ''
+      };
+      if (mapped.studentId) {
+        this.profiles[mapped.studentId] = mapped;
         this.notify();
-        throw new Error(extractApiError(err, 'Failed to update student vitals on server.'));
       }
+      return {
+        profile: mapped,
+        tempPassword: data?.tempPassword,
+        loginEmail: data?.loginEmail
+      };
+    } catch (err) {
+      throw new Error(extractApiError(err, 'Failed to create student account and profile.'));
     }
   }
 
@@ -673,6 +710,22 @@ class HealthStore {
       this.calendarEvents = snapshot;
       this.notify();
       throw new Error(extractApiError(err, 'Failed to schedule calendar event on server.'));
+    }
+  }
+
+  async updateCalendarEventStatus(id: string, status: HealthCalendarEvent['status']): Promise<void> {
+    const snapshot = [...this.calendarEvents];
+    const idx = this.calendarEvents.findIndex(c => c.id === id || (c as any)._id === id);
+    if (idx >= 0) {
+      this.calendarEvents[idx] = { ...this.calendarEvents[idx], status };
+      this.notify();
+    }
+    try {
+      await api.patch(`/calendar/${id}/status`, { status });
+    } catch (err) {
+      this.calendarEvents = snapshot;
+      this.notify();
+      throw new Error(extractApiError(err, 'Failed to update appointment status.'));
     }
   }
 

@@ -1,9 +1,10 @@
 const router = require('express').Router();
 const { getModel } = require('../models/provider');
-const { authenticate, verifyOwnershipOrRole } = require('../middleware/rbac');
+const { authenticate, authorizeRoles, verifyOwnershipOrRole } = require('../middleware/rbac');
 const { validate } = require('../middleware/validate');
 const { createCalendarEventSchema } = require('../schemas/validationSchemas');
 const { logAuditEvent } = require('../services/auditService');
+const { findByIdentifier, updateByIdentifier } = require('../utils/dbHelpers');
 
 // GET /api/calendar (STUDENT sees own events; MEDICAL_STAFF sees filtered or all)
 router.get(
@@ -79,6 +80,47 @@ router.post(
       return res.status(400).json({
         success: false,
         error: { code: 'CALENDAR_CREATE_ERROR', message: err.message }
+      });
+    }
+  }
+);
+
+// PATCH /api/calendar/:id/status — Update appointment status (Clinician / Admin)
+router.patch(
+  '/:id/status',
+  authenticate,
+  authorizeRoles('MEDICAL_STAFF', 'ADMIN'),
+  async (req, res) => {
+    try {
+      const CalendarEvent = getModel('CalendarEvent');
+      const { id } = req.params;
+      const { status } = req.body || {};
+
+      if (!['Upcoming', 'Completed', 'Missed'].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_STATUS', message: 'Status must be Upcoming, Completed, or Missed.' }
+        });
+      }
+
+      const existing = await findByIdentifier(CalendarEvent, id);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Calendar event not found.' }
+        });
+      }
+
+      const updated = await updateByIdentifier(CalendarEvent, existing._id || existing.id, { status });
+      return res.json({
+        success: true,
+        message: `Appointment marked as ${status}.`,
+        data: updated
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: { code: 'CALENDAR_UPDATE_ERROR', message: err.message }
       });
     }
   }

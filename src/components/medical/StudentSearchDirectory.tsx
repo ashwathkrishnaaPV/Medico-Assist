@@ -37,15 +37,13 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
   const [createError, setCreateError] = useState<string | null>(null);
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentEmail, setNewStudentEmail] = useState('');
+  const [newStudentPassword, setNewStudentPassword] = useState('');
   const [newStudentId, setNewStudentId] = useState('');
   const [newDepartment, setNewDepartment] = useState(DEPARTMENTS[0]);
-  const [newYear] = useState('1st Year');
   const [newGender, setNewGender] = useState<'Male' | 'Female'>('Male');
-  const [newDob] = useState('2005-01-01');
   const [newPhone] = useState('+1 (555) 000-0000');
   const [newBloodGroup, setNewBloodGroup] = useState('O+');
-  const [newHeightCm] = useState(170);
-  const [newWeightKg] = useState(65);
+  const [walkInCredentials, setWalkInCredentials] = useState<{ studentId: string; email: string; tempPassword: string } | null>(null);
 
   useEffect(() => {
     const load = () => {
@@ -75,49 +73,35 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStudentName.trim() || !newStudentEmail.trim() || isCreatingStudent) return;
+    if (!newStudentName.trim() || isCreatingStudent) return;
 
     setCreateError(null);
+    setWalkInCredentials(null);
     setIsCreatingStudent(true);
     const generatedId = newStudentId.trim() || `STU${Math.floor(1000 + Math.random() * 9000)}`;
-    const heightM = newHeightCm / 100;
-    const bmi = parseFloat((newWeightKg / (heightM * heightM)).toFixed(1));
 
     try {
-      // Create Student Profile with full type compliance (without altering the clinician's active session)
-      const profile = await healthStore.createOrUpdateStudentProfile({
-        id: `prof_${generatedId}`,
+      // Create Student User account (with login credentials / temp password) or Walk-In StudentProfile
+      const { profile, tempPassword, loginEmail } = await healthStore.createStudentAccountAndProfile({
         studentId: generatedId,
         name: newStudentName.trim(),
-        email: newStudentEmail.trim(),
-        dob: newDob,
+        email: newStudentEmail.trim() || undefined,
+        password: newStudentPassword || undefined,
         gender: newGender,
         department: newDepartment,
-        year: newYear,
-        ugOrPg: 'UG',
-        accommodation: 'Day Scholar',
-        phone: newPhone,
         bloodGroup: newBloodGroup,
-        emergencyContact: {
-          name: 'Emergency Relay',
-          relation: 'Parent',
-          phone: newPhone
-        },
-        medicalCentreContact: '+91-44-2257-0000',
-        criticalAllergies: [],
-        criticalConditions: [],
-        criticalMedications: [],
-        heightCm: newHeightCm,
-        weightKg: newWeightKg,
-        bmi,
-        lastUpdated: new Date().toISOString().split('T')[0],
-        profileComplete: true
+        phone: newPhone
       });
 
       setSelectedStudentId(profile.studentId);
+      healthStore.setActiveDoctorPatientId(profile.studentId);
+      if (tempPassword && loginEmail) {
+        setWalkInCredentials({ studentId: profile.studentId, email: loginEmail, tempPassword });
+      }
       setIsAddModalOpen(false);
       setNewStudentName('');
       setNewStudentEmail('');
+      setNewStudentPassword('');
       setNewStudentId('');
     } catch (err: unknown) {
       setCreateError(err instanceof Error ? err.message : 'Failed to register student record.');
@@ -200,11 +184,29 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
 
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-600/20 shrink-0"
+            className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-600/20 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add New Student Profile
           </button>
         </div>
+
+        {walkInCredentials && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="font-bold text-emerald-800 dark:text-emerald-300">Walk-In Student Login Created ({walkInCredentials.studentId}):</span>{' '}
+              <span className="font-mono text-slate-800 dark:text-slate-200">
+                Email: <strong>{walkInCredentials.email}</strong> · Temp Password: <strong>{walkInCredentials.tempPassword}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWalkInCredentials(null)}
+              className="text-emerald-700 dark:text-emerald-300 font-bold hover:underline cursor-pointer self-start sm:self-center"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -570,15 +572,31 @@ export const StudentSearchDirectory: React.FC<StudentSearchDirectoryProps> = ({ 
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Email Address *</label>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Email <span className="font-normal text-slate-400">(optional for walk-in)</span>
+                  </label>
                   <input
                     type="email"
-                    required
+                    placeholder="Leave blank for walk-in"
                     value={newStudentEmail}
                     onChange={e => setNewStudentEmail(e.target.value)}
                     className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Student Login Password <span className="font-normal text-slate-400">(blank = auto-generate temp password)</span>
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  placeholder="Leave blank to auto-generate (or min 8 chars)"
+                  value={newStudentPassword}
+                  onChange={e => setNewStudentPassword(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                />
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -1,7 +1,46 @@
-import React from 'react';
-import { KeyRound, Shield, Lock, Stethoscope } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { KeyRound, Shield, Lock, Stethoscope, UserCog } from 'lucide-react';
+import { authService } from '../../services/authService';
+import { Role, User } from '../../types';
+
+const ALL_ROLES: Role[] = ['STUDENT', 'MEDICAL_STAFF', 'ADMIN', 'RESEARCHER', 'EMERGENCY_RESPONDER'];
 
 export const RoleManagement: React.FC = () => {
+  const [users, setUsers] = useState<User[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const currentUser = authService.getCurrentUser();
+
+  const loadUsers = () => {
+    authService.getUsers().then(setUsers);
+  };
+
+  useEffect(() => {
+    loadUsers();
+    const unsub = authService.subscribe(loadUsers);
+    return () => unsub();
+  }, []);
+
+  const handleRoleChange = async (u: User, nextRole: Role) => {
+    if (u.role === nextRole) return;
+    setStatusMessage(null);
+    try {
+      await authService.adminUpdateUserRole(u.id, nextRole);
+      setStatusMessage(`Updated ${u.name}'s role to ${nextRole}.`);
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : 'Failed to update role.');
+    }
+  };
+
+  const handleStatusToggle = async (u: User) => {
+    setStatusMessage(null);
+    try {
+      const nextActive = !(u.active !== false);
+      await authService.adminUpdateUserStatus(u.id, nextActive);
+      setStatusMessage(`${u.name} account ${nextActive ? 'activated' : 'suspended'}.`);
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : 'Failed to update status.');
+    }
+  };
   return (
     <div className="space-y-6 theme-admin animate-fade-in pb-12 text-slate-800 dark:text-slate-100">
       
@@ -122,6 +161,77 @@ export const RoleManagement: React.FC = () => {
           </div>
         </div>
 
+      </div>
+
+      {/* Live User Role & Status Controls */}
+      <div className="card-enterprise p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
+            <UserCog className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            Live Account Role &amp; Access Controls
+          </div>
+          {statusMessage && (
+            <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">{statusMessage}</span>
+          )}
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 uppercase text-[10px]">
+              <tr>
+                <th className="p-3">User</th>
+                <th className="p-3">Email</th>
+                <th className="p-3">Assigned Role</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 text-right">Access</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {users.map(u => {
+                const isSelf = u.id === currentUser.id;
+                const isActive = u.active !== false;
+                return (
+                  <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <td className="p-3 font-bold text-slate-900 dark:text-white">{u.name}</td>
+                    <td className="p-3 text-slate-600 dark:text-slate-300">{u.email}</td>
+                    <td className="p-3">
+                      <select
+                        aria-label={`Role for ${u.name}`}
+                        disabled={isSelf}
+                        value={u.role}
+                        onChange={e => handleRoleChange(u, e.target.value as Role)}
+                        className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white disabled:opacity-50"
+                      >
+                        {ALL_ROLES.map(r => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-3">
+                      <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] ${
+                        isActive
+                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                      }`}>
+                        {isActive ? 'ACTIVE' : 'SUSPENDED'}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        disabled={isSelf}
+                        onClick={() => handleStatusToggle(u)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-[11px] cursor-pointer disabled:opacity-40"
+                      >
+                        {isActive ? 'Suspend' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
     </div>

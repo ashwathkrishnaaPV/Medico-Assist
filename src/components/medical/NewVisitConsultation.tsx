@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Stethoscope,
   Pill,
@@ -63,6 +64,13 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
   const [issuedPrescription, setIssuedPrescription] = useState<Prescription | null>(null);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [isAiDrafting, setIsAiDrafting] = useState(false);
+  const [showWalkInModal, setShowWalkInModal] = useState(false);
+  const [walkInName, setWalkInName] = useState('');
+  const [walkInId, setWalkInId] = useState('');
+  const [walkInEmail, setWalkInEmail] = useState('');
+  const [walkInSaving, setWalkInSaving] = useState(false);
+  const [walkInError, setWalkInError] = useState<string | null>(null);
+  const [walkInCreds, setWalkInCreds] = useState<{ studentId: string; email?: string; tempPassword?: string } | null>(null);
 
   const handleAiDraftSummary = async () => {
     if (isAiDrafting) return;
@@ -267,6 +275,33 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
     }
   };
 
+  const handleCreateWalkIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!walkInName.trim() || walkInSaving) return;
+    setWalkInError(null);
+    setWalkInSaving(true);
+    try {
+      const assignedId = walkInId.trim() || `STU${Math.floor(1000 + Math.random() * 9000)}`;
+      const { profile: created, tempPassword, loginEmail } = await healthStore.createStudentAccountAndProfile({
+        name: walkInName.trim(),
+        studentId: assignedId,
+        email: walkInEmail.trim() || undefined
+      });
+      setStudentId(created.studentId);
+      setProfile(created);
+      healthStore.setActiveDoctorPatientId(created.studentId);
+      setWalkInCreds({ studentId: created.studentId, email: loginEmail, tempPassword });
+      setShowWalkInModal(false);
+      setWalkInName('');
+      setWalkInId('');
+      setWalkInEmail('');
+    } catch (err: unknown) {
+      setWalkInError(err instanceof Error ? err.message : 'Failed to create walk-in patient.');
+    } finally {
+      setWalkInSaving(false);
+    }
+  };
+
   const prevVitalsLatest = previousVitals.length > 0 ? previousVitals[0] : null;
 
   return (
@@ -335,7 +370,37 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
         
         {/* Student Selection Header */}
         <div className="card-clinical p-5 space-y-3">
-          <label className="block text-xs font-bold uppercase text-slate-400">Select Patient for Consultation</label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="block text-xs font-bold uppercase text-slate-400">Select Patient for Consultation</label>
+            <button
+              type="button"
+              onClick={() => { setWalkInError(null); setShowWalkInModal(true); }}
+              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Walk-In Patient
+            </button>
+          </div>
+          {walkInCreds && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <strong className="text-emerald-800 dark:text-emerald-300">Walk-In Patient Ready ({walkInCreds.studentId}):</strong>{' '}
+                {walkInCreds.tempPassword && walkInCreds.email ? (
+                  <span className="font-mono">
+                    Email: <strong>{walkInCreds.email}</strong> · Temp Password: <strong>{walkInCreds.tempPassword}</strong>
+                  </span>
+                ) : (
+                  <span>Student can claim ID <strong>{walkInCreds.studentId}</strong> when registering on `/login`.</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalkInCreds(null)}
+                className="text-emerald-700 dark:text-emerald-300 font-bold hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <select
               value={studentId}
@@ -599,6 +664,82 @@ export const NewVisitConsultation: React.FC<NewVisitConsultationProps> = ({ onNa
           prescription={issuedPrescription}
           profile={profile}
         />
+      )}
+
+      {/* Quick Walk-In Patient Modal */}
+      {showWalkInModal && createPortal(
+        <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+            <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+              <Plus className="w-5 h-5 text-indigo-600" />
+              Quick Walk-In Patient Registration
+            </h3>
+            <p className="text-slate-500 dark:text-slate-400">
+              Add a sudden clinic walk-in immediately. Enter email to auto-generate a temporary login password, or leave email blank to treat by Student ID now and let them claim it on signup later.
+            </p>
+
+            {walkInError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold">
+                {walkInError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateWalkIn} className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Student Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Karthik S"
+                  value={walkInName}
+                  onChange={e => setWalkInName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Student / Roll ID</label>
+                  <input
+                    type="text"
+                    placeholder="Auto-assigned"
+                    value={walkInId}
+                    onChange={e => setWalkInId(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Email (optional)</label>
+                  <input
+                    type="email"
+                    placeholder="student@sece.ac.in"
+                    value={walkInEmail}
+                    onChange={e => setWalkInEmail(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWalkInModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={walkInSaving}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {walkInSaving ? 'Adding…' : 'Add & Select Patient'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
 
     </div>

@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { getModel } = require('../models/provider');
 const { authenticate, authorizeRoles, verifyOwnershipOrRole } = require('../middleware/rbac');
@@ -262,10 +263,12 @@ router.post('/', authenticate, verifyOwnershipOrRole({ paramName: 'studentId', a
   }
 });
 
-// POST /api/profiles/clinician-create-student — Allows MEDICAL_STAFF/ADMIN to create a student account + profile without mutating active session cookies
+// POST /api/profiles/create-student — Allows MEDICAL_STAFF/ADMIN to create a student account + profile (or walk-in profile) without mutating active session cookies
 router.post('/create-student', authenticate, authorizeRoles('MEDICAL_STAFF', 'ADMIN'), async (req, res) => {
   try {
-    const schema = adminCreateUserSchema.omit({ role: true }).extend({
+    const schema = adminCreateUserSchema.omit({ role: true, email: true, password: true }).extend({
+      email: adminCreateUserSchema.shape.email.optional(),
+      password: adminCreateUserSchema.shape.password.optional(),
       studentId: adminCreateUserSchema.shape.studentId.optional(),
       bloodGroup: clinicianProfileUpdateSchema.shape.bloodGroup.optional(),
       gender: clinicianProfileUpdateSchema.shape.gender.optional()
@@ -285,33 +288,44 @@ router.post('/create-student', authenticate, authorizeRoles('MEDICAL_STAFF', 'AD
     const User = getModel('User');
     const StudentProfile = getModel('StudentProfile');
     const d = parsed.data;
-    const normalizedEmail = d.email.toLowerCase().trim();
+    const normalizedEmail = d.email ? d.email.toLowerCase().trim() : '';
     const assignedId = d.studentId ? d.studentId.toUpperCase() : `STU_${Date.now().toString().slice(-6)}`;
 
-    const dup = (await User.findOne({ email: normalizedEmail })) || (await StudentProfile.findOne({ studentId: assignedId }));
-    if (dup) {
+    const dupById = await StudentProfile.findOne({ studentId: assignedId });
+    const dupByEmail = normalizedEmail ? await User.findOne({ email: normalizedEmail }) : null;
+    if (dupById || dupByEmail) {
       return res.status(409).json({
         success: false,
         error: { code: 'DUPLICATE_STUDENT', message: 'A student with this email or ID already exists.' }
       });
     }
 
-    const hashedPassword = await bcrypt.hash(d.password, 10);
-    const createdUser = await User.create({
-      name: d.name,
-      email: normalizedEmail,
-      password: hashedPassword,
-      role: 'STUDENT',
-      studentId: assignedId,
-      department: d.department || 'General',
-      phone: d.phone,
-      active: true,
-      tokenVersion: 0
-    });
+    let createdUser = null;
+    let tempPassword;
+    if (normalizedEmail) {
+      const rawPassword = d.password && d.password.trim()
+        ? d.password.trim()
+        : `Campus@${crypto.randomBytes(3).toString('hex')}`;
+      if (!d.password || !d.password.trim()) {
+        tempPassword = rawPassword;
+      }
+      const hashedPassword = await bcrypt.hash(rawPassword, 10);
+      createdUser = await User.create({
+        name: d.name,
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: 'STUDENT',
+        studentId: assignedId,
+        department: d.department || 'General',
+        phone: d.phone,
+        active: true,
+        tokenVersion: 0
+      });
+    }
 
     const profile = await StudentProfile.create({
       studentId: assignedId,
-      userId: String(createdUser._id || createdUser.id),
+      userId: createdUser ? String(createdUser._id || createdUser.id) : undefined,
       name: d.name,
       email: normalizedEmail,
       gender: d.gender || 'Male',
@@ -337,15 +351,22 @@ router.post('/create-student', authenticate, authorizeRoles('MEDICAL_STAFF', 'AD
       action: 'STAFF_CREATED_STUDENT_RECORD',
       resourceType: 'STUDENT_PROFILE',
       resource: assignedId,
-      details: `Created student roster account (${assignedId})`,
+      details: `Created student record (${assignedId})${createdUser ? ' with login account' : ' (walk-in profile)'}`,
       sensitivity: 'MEDIUM',
       outcome: 'SUCCESS'
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Student account and profile created successfully.',
-      data: profile
+      message: tempPassword
+        ? 'Student walk-in account created with temporary password.'
+        : createdUser
+          ? 'Student account and profile created successfully.'
+          : 'Walk-in clinical profile created. Student can claim this ID when registering.',
+      data: {
+        profile,
+        ...(tempPassword ? { tempPassword, loginEmail: normalizedEmail } : {})
+      }
     });
   } catch (err) {
     return res.status(500).json({

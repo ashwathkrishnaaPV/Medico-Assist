@@ -10,6 +10,7 @@ export interface User {
   staffId?: string;
   department?: string;
   title?: string;
+  active?: boolean;
 }
 
 export interface StudentProfileData {

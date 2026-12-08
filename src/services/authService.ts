@@ -173,6 +173,52 @@ class AuthService {
     }
   }
 
+  async adminCreateUser(payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: Role;
+    studentId?: string;
+    staffId?: string;
+    department?: string;
+    title?: string;
+    phone?: string;
+  }): Promise<User> {
+    try {
+      const res = await api.post('/auth/users', payload);
+      const data = unwrapData<Record<string, unknown>>(res);
+      const mapped = this.mapUser(data);
+      this.notify();
+      return mapped;
+    } catch (err) {
+      throw new Error(extractApiError(err, 'Failed to create user account.'));
+    }
+  }
+
+  async adminUpdateUserRole(userId: string, role: Role): Promise<User> {
+    try {
+      const res = await api.patch(`/auth/users/${userId}/role`, { role });
+      const data = unwrapData<Record<string, unknown>>(res);
+      const mapped = this.mapUser(data);
+      this.notify();
+      return mapped;
+    } catch (err) {
+      throw new Error(extractApiError(err, 'Failed to update user role.'));
+    }
+  }
+
+  async adminUpdateUserStatus(userId: string, active: boolean): Promise<User> {
+    try {
+      const res = await api.patch(`/auth/users/${userId}/status`, { active });
+      const data = unwrapData<Record<string, unknown>>(res);
+      const mapped = this.mapUser(data);
+      this.notify();
+      return mapped;
+    } catch (err) {
+      throw new Error(extractApiError(err, 'Failed to update account status.'));
+    }
+  }
+
   async logout(): Promise<void> {
     try {
       await api.post('/auth/logout');
